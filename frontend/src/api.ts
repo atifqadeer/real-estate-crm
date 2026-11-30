@@ -56,6 +56,8 @@ export const inviteMember = (orgId: number, email: string, role: string) =>
   api<any>(`/organizations/${orgId}/invitations`, orgId, { method: 'POST', body: JSON.stringify({ email, role }) });
 export const createOrganization = (payload: any) =>
   api<any>('/organizations', undefined, { method: 'POST', body: JSON.stringify(payload) });
+export const organizationDelete = (id: number) =>
+  api<any>(`/organizations/${id}`, undefined, { method: 'DELETE' });
 
 // --- Phase 2: social account connections ---
 export interface SocialPlatform {

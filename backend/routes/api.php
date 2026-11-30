@@ -60,11 +60,14 @@ Route::prefix('v1')->group(function () {
         Route::put('/admin/platform-settings', [AdminPlatformSettingsController::class, 'update']);
         Route::get('/organizations', [OrganizationController::class, 'index']);
         Route::post('/organizations', [OrganizationController::class, 'store']);
+        // Deleting a client workspace is an agency-level action (like store):
+        // it is authorized against the agency workspace, not the client's own
+        // tenant context, so it lives outside the tenant group.
+        Route::delete('/organizations/{organization}', [OrganizationController::class, 'destroy']);
 
         Route::middleware('tenant')->group(function () {
             Route::get('/organizations/{organization}', [OrganizationController::class, 'show']);
             Route::put('/organizations/{organization}', [OrganizationController::class, 'update']);
-            Route::delete('/organizations/{organization}', [OrganizationController::class, 'destroy']);
             Route::get('/organizations/{organization}/members', [MemberController::class, 'index']);
             Route::put('/organizations/{organization}/members/{member}', [MemberController::class, 'update']);
             Route::delete('/organizations/{organization}/members/{member}', [MemberController::class, 'destroy']);

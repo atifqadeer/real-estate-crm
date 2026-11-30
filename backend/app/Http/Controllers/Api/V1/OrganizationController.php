@@ -85,11 +85,34 @@ class OrganizationController extends Controller
         return response()->json(['data' => $organization->fresh()]);
     }
 
-    public function destroy(Request $request, Organization $organization, AuditLogger $audit)
+    /**
+     * Delete a client workspace (soft delete — the row and its data stay in
+     * the database and can be restored by an administrator).
+     *
+     * Authorized in one of two ways, because deleting a client is normally
+     * done by agency staff who are only account managers inside the client
+     * workspace itself (no organizations.delete there):
+     *  1. the user holds organizations.delete in an AGENCY workspace they
+     *     belong to (e.g. the agency super admin), or
+     *  2. the user holds organizations.delete inside the workspace itself
+     *     (e.g. its client_owner).
+     * Agency-type workspaces can never be deleted through this endpoint.
+     */
+    public function destroy(Request $request, Organization $organization, RoleProvisioner $roles, AuditLogger $audit)
     {
-        $this->authorize('delete', $organization);
+        abort_unless($organization->type === 'real_estate_client', 403, 'Only client workspaces can be deleted.');
+        $user = $request->user();
+
+        $viaAgency = $user->activeMemberships()->where('type', 'agency')->get()
+            ->contains(fn (Organization $o) => in_array('organizations.delete', $roles->contextFor($o, $user)['permissions'], true));
+
+        $viaOwnWorkspace = $user->activeMemberships()->where('organizations.id', $organization->id)->exists()
+            && in_array('organizations.delete', $roles->contextFor($organization, $user)['permissions'], true);
+
+        abort_unless($viaAgency || $viaOwnWorkspace, 403, 'You do not have permission to delete this client workspace.');
+
         $organization->delete();
-        $audit->log($organization->id, $request->user()->id, 'organization.deleted', [], $request, Organization::class, $organization->id);
-        return response()->json(['data' => ['message' => 'Organization deleted (soft).']]);
+        $audit->log($organization->id, $user->id, 'organization.deleted', ['type' => $organization->type], $request, Organization::class, $organization->id);
+        return response()->json(['data' => ['message' => 'Client workspace deleted.']]);
     }
 }

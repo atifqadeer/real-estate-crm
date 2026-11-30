@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   login, me, dashboard, members, auditLogs, getSettings, saveSettings,
-  inviteMember, createOrganization, setToken, hasToken,
+  inviteMember, createOrganization, organizationDelete, setToken, hasToken,
   socialPlatforms, socialAccounts, socialConnect, socialTest, socialDisconnect,
   mediaList, mediaUpload, mediaDelete, postList, postGet, postCreate, postUpdate, postDelete,
   postDuplicate, postDestinations, postPreviews, postAction, postRetryTarget, postCalendar,
@@ -145,7 +145,7 @@ export default function App() {
         {membership && view === 'analytics' && <AnalyticsView orgId={membership.organization_id} orgType={membership.type} can={can} setError={setError} />}
         {membership && view === 'billing' && <BillingView orgId={membership.organization_id} orgType={membership.type} can={can} setError={setError}
           clientOptions={user.memberships.filter(m => m.type === 'real_estate_client').map(m => ({ id: m.organization_id, business_name: m.business_name }))} />}
-        {membership && view === 'clients' && <ClientsView user={user} canCreate={can('organizations.create')} setError={setError}
+        {membership && view === 'clients' && <ClientsView user={user} canCreate={can('organizations.create')} canDelete={can('organizations.delete')} setError={setError}
           onCreated={() => me().then(setUser)} />}
         {membership && view === 'members' && <MembersView orgId={membership.organization_id} canInvite={can('members.invite')} setError={setError} />}
         {membership && view === 'settings' && <SettingsView orgId={membership.organization_id} canUpdate={can('settings.update')} setError={setError} />}
@@ -253,13 +253,29 @@ const Card = ({ label, value }: { label: string; value: number }) => (
   <div className="rounded-xl bg-white p-4 shadow-sm"><div className="text-3xl font-bold">{value}</div><div className="text-sm text-slate-500">{label}</div></div>
 );
 
-function ClientsView({ user, canCreate, setError, onCreated }: { user: Me; canCreate: boolean; setError: (s: string) => void; onCreated: () => void }) {
+function ClientsView({ user, canCreate, canDelete, setError, onCreated }: { user: Me; canCreate: boolean; canDelete: boolean; setError: (s: string) => void; onCreated: () => void }) {
   const [name, setName] = useState(''); const [city, setCity] = useState('Karachi');
+  const [deleted, setDeleted] = useState('');
   return (
     <div>
       <h2 className="text-2xl font-bold">Clients / Organizations</h2>
+      {deleted && <div className="mt-3 rounded bg-emerald-100 p-3 text-sm text-emerald-900">{deleted}</div>}
       <ul className="mt-4 divide-y rounded bg-white">
-        {user.memberships.map(m => <li key={m.organization_id} className="p-3 text-sm"><b>{m.business_name}</b> — {m.type} · your role: {m.roles.join(', ')}</li>)}
+        {user.memberships.map(m => (
+          <li key={m.organization_id} className="flex items-center justify-between p-3 text-sm">
+            <span><b>{m.business_name}</b> — {m.type} · your role: {m.roles.join(', ')}</span>
+            {canDelete && m.type === 'real_estate_client' && (
+              <button className="rounded border border-red-300 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                onClick={async () => {
+                  if (!window.confirm(`Delete the client workspace "${m.business_name}"? Everyone in it will lose access right away. The data is kept in the database (soft delete), so an administrator can restore it if this was a mistake.`)) return;
+                  try { await organizationDelete(m.organization_id); setDeleted(`"${m.business_name}" deleted.`); onCreated(); }
+                  catch (ex: any) { setError(ex.message); }
+                }}>
+                Delete
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
       {canCreate && (
         <form className="mt-6 rounded bg-white p-4" onSubmit={async e => { e.preventDefault(); try { await createOrganization({ business_name: name, city, contact_person: name, email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}@client.demo` }); setName(''); onCreated(); } catch (ex: any) { setError(ex.message); } }}>
