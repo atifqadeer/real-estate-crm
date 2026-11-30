@@ -58,8 +58,11 @@ php artisan queue:work
 ```
 
 Leave it open — publishing, notifications and Meta/WhatsApp jobs run
-through this worker. (Optional, only for scheduled posts and the daily
-token refresh: a third window with `php artisan schedule:work`.)
+through this worker. **This window is required for lead grabbing:** when
+Facebook sends a lead to the CRM, this worker is what turns it into a
+lead in your list. Without it, leads wait in a queue and never appear —
+with no error shown anywhere. (Optional, only for scheduled posts and
+the daily token refresh: a third window with `php artisan schedule:work`.)
 
 ## Step 6 — Start the frontend (PowerShell window 3)
 
