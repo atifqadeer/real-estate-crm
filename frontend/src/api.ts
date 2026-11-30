@@ -106,7 +106,7 @@ export interface Destination {
 }
 export interface ContentTemplate { id: number; name: string; category: string; caption: string | null; hashtags: string | null; is_system: boolean }
 
-export const mediaList = (orgId: number) => api<{ data: MediaAsset[] }>(`/organizations/${orgId}/media?per_page=30`, orgId).then(r => r.data);
+export const mediaList = (orgId: number) => api<{ data: MediaAsset[] }>(`/organizations/${orgId}/media?per_page=30`, orgId).then(r => (r as any)?.data ?? r);
 export const mediaDelete = (orgId: number, id: number) => api<any>(`/organizations/${orgId}/media/${id}`, orgId, { method: 'DELETE' });
 export async function mediaUpload(orgId: number, file: File): Promise<MediaAsset> {
   const t = token();
@@ -190,7 +190,7 @@ export const leadForms = (orgId: number) => api<LeadFormT[]>(`/organizations/${o
 export const leadFormCreate = (orgId: number, payload: any) => api<LeadFormT>(`/organizations/${orgId}/lead-forms`, orgId, { method: 'POST', body: JSON.stringify(payload) });
 export const leadFormUpdate = (orgId: number, id: number, payload: any) => api<LeadFormT>(`/organizations/${orgId}/lead-forms/${id}`, orgId, { method: 'PUT', body: JSON.stringify(payload) });
 export const leadFormDelete = (orgId: number, id: number) => api<any>(`/organizations/${orgId}/lead-forms/${id}`, orgId, { method: 'DELETE' });
-export const followUpList = (orgId: number, scope = '') => api<{ data: FollowUp[] }>(`/organizations/${orgId}/follow-ups${scope}`, orgId);
+export const followUpList = (orgId: number, scope = '') => api<any>(`/organizations/${orgId}/follow-ups${scope}`, orgId).then(r => (r as any)?.data ?? r) as Promise<FollowUp[]>;
 export const followUpCreate = (orgId: number, payload: any) => api<FollowUp>(`/organizations/${orgId}/follow-ups`, orgId, { method: 'POST', body: JSON.stringify(payload) });
 export const followUpComplete = (orgId: number, id: number) => api<FollowUp>(`/organizations/${orgId}/follow-ups/${id}/complete`, orgId, { method: 'POST' });
 export const leadRules = (orgId: number) => api<any[]>(`/organizations/${orgId}/lead-rules`, orgId);
@@ -301,12 +301,13 @@ export const savedFilters = (orgId: number) => api<SavedFilter[]>(`/organization
 export const savedFilterCreate = (orgId: number, payload: any) => api<SavedFilter>(`/organizations/${orgId}/lead-filters`, orgId, { method: 'POST', body: JSON.stringify(payload) });
 export const savedFilterDelete = (orgId: number, id: number) => api<any>(`/organizations/${orgId}/lead-filters/${id}`, orgId, { method: 'DELETE' });
 export interface LeadTaskT { id: number; title: string; description: string | null; status: string; priority: string; due_at: string | null; completed_at: string | null; lead?: { id: number; full_name: string } | null; assignee?: { id: number; name: string } | null }
-export const taskList = (orgId: number, scope = '') => api<{ data: LeadTaskT[]; total: number }>(`/organizations/${orgId}/tasks${scope}`, orgId);
+export const taskList = (orgId: number, scope = '') => api<any>(`/organizations/${orgId}/tasks${scope}`, orgId).then(r => (r as any)?.data ?? r) as Promise<LeadTaskT[]>;
 export const taskCreate = (orgId: number, payload: any) => api<LeadTaskT>(`/organizations/${orgId}/tasks`, orgId, { method: 'POST', body: JSON.stringify(payload) });
 export const taskUpdate = (orgId: number, id: number, payload: any) => api<LeadTaskT>(`/organizations/${orgId}/tasks/${id}`, orgId, { method: 'PUT', body: JSON.stringify(payload) });
 export const taskDelete = (orgId: number, id: number) => api<any>(`/organizations/${orgId}/tasks/${id}`, orgId, { method: 'DELETE' });
 export interface AppNotification { id: number; type: string; title: string; body: string | null; data: Record<string, any> | null; read_at: string | null; created_at: string }
-export const notificationList = (orgId: number) => api<{ data: AppNotification[]; unread_count: number }>(`/organizations/${orgId}/notifications`, orgId);
+export const notificationList = (orgId: number) => apiRaw(`/organizations/${orgId}/notifications`, orgId)
+  .then(b => ({ data: (b?.data ?? []) as AppNotification[], unread_count: (b?.unread_count ?? 0) as number }));
 export const notificationReadAll = (orgId: number) => api<any>(`/organizations/${orgId}/notifications/read-all`, orgId, { method: 'POST' });
 export const notificationRead = (orgId: number, id: number) => api<any>(`/organizations/${orgId}/notifications/${id}/read`, orgId, { method: 'POST' });
 export const notificationPreferences = (orgId: number) => api<{ types: string[]; disabled_types: string[] }>(`/organizations/${orgId}/notification-preferences`, orgId);
@@ -327,7 +328,7 @@ export const waConnect = (orgId: number, payload: any) => api<WhatsAppAccountT>(
 export const waDisconnect = (orgId: number, id: number) => api<any>(`/organizations/${orgId}/whatsapp/accounts/${id}/disconnect`, orgId, { method: 'POST' });
 export const waTemplates = (orgId: number, accountId: number) => api<WhatsAppTemplateT[]>(`/organizations/${orgId}/whatsapp/accounts/${accountId}/templates`, orgId);
 export const waSyncTemplates = (orgId: number, accountId: number) => api<{ synced: number }>(`/organizations/${orgId}/whatsapp/accounts/${accountId}/sync-templates`, orgId, { method: 'POST' });
-export const waConversations = (orgId: number) => api<{ data: WhatsAppConversationT[] }>(`/organizations/${orgId}/whatsapp/conversations`, orgId);
+export const waConversations = (orgId: number) => api<any>(`/organizations/${orgId}/whatsapp/conversations`, orgId).then(r => (r as any)?.data ?? r) as Promise<WhatsAppConversationT[]>;
 export const waConversation = (orgId: number, id: number) => api<WhatsAppConversationT>(`/organizations/${orgId}/whatsapp/conversations/${id}`, orgId);
 export const waStartForLead = (orgId: number, leadId: number, accountId: number) =>
   api<WhatsAppConversationT>(`/organizations/${orgId}/whatsapp/conversations/start`, orgId, { method: 'POST', body: JSON.stringify({ lead_id: leadId, whatsapp_account_id: accountId }) });

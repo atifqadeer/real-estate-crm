@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import {
   login, me, dashboard, members, auditLogs, getSettings, saveSettings,
   inviteMember, createOrganization, organizationDelete, setToken, hasToken,
@@ -52,6 +52,27 @@ const NAV: { id: View; label: string; permission: string; agencyOnly?: boolean; 
   { id: 'audit', label: 'Audit Logs', permission: 'audit.view', section: 'Settings' },
 ];
 const NAV_SECTIONS = ['Overview', 'Leads & Sales', 'Marketing', 'Workspace', 'Settings'];
+
+// Safety net: if one module crashes while rendering, show a plain message
+// for that module instead of blanking the whole app (this is what made the
+// WhatsApp page look "empty" — a bad list response unmounted everything).
+class ViewBoundary extends Component<{ children: ReactNode; onHome: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { /* the error itself is in the browser console */ }
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="rounded bg-red-50 p-6 text-sm text-red-900">
+          <p className="font-semibold">This module hit an error and stopped.</p>
+          <p className="mt-1">The rest of the CRM is fine. Go back to the Dashboard and open this module again.</p>
+          <button className="mt-3 rounded bg-slate-800 px-4 py-2 text-white" onClick={this.props.onHome}>Back to Dashboard</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function App() {
   const [user, setUser] = useState<Me | null>(null);
@@ -133,6 +154,7 @@ export default function App() {
       <main className="flex-1 p-6">
         {error && <div className="mb-4 rounded bg-red-100 p-3 text-sm text-red-800">{error}</div>}
         {notice && <div className="mb-4 rounded bg-emerald-100 p-3 text-sm text-emerald-900">{notice}</div>}
+        <ViewBoundary key={view} onHome={() => setView('dashboard')}>
         {membership && view === 'dashboard' && <DashboardView orgId={membership.organization_id} setError={setError} go={setView} />}
         {membership && view === 'social' && <SocialView orgId={membership.organization_id}
           canConnect={can('social.connect')} canTest={can('social.test')} canDisconnect={can('social.disconnect')} setError={setError} />}
@@ -151,6 +173,7 @@ export default function App() {
         {membership && view === 'settings' && <SettingsView orgId={membership.organization_id} canUpdate={can('settings.update')} setError={setError} />}
         {view === 'platform-settings' && <PlatformSettingsView setError={setError} />}
         {membership && view === 'audit' && <AuditView orgId={membership.organization_id} setError={setError} />}
+        </ViewBoundary>
       </main>
     </div>
   );
@@ -1527,7 +1550,7 @@ function LeadFormsTab({ orgId, can, setError }: { orgId: number; can: (p: string
 function FollowUpsTab({ orgId, can, setError }: { orgId: number; can: (p: string) => boolean; setError: (s: string) => void }) {
   const [scope, setScope] = useState('?scope=mine');
   const [items, setItems] = useState<FollowUp[]>([]);
-  const load = () => followUpList(orgId, scope).then(r => setItems(r.data)).catch(e => setError(e.message));
+  const load = () => followUpList(orgId, scope).then(r => setItems(r)).catch(e => setError(e.message));
   useEffect(() => { load(); }, [orgId, scope]);
   return (
     <div className="mt-4">
@@ -1733,7 +1756,7 @@ function TasksTab({ orgId, can, setError }: { orgId: number; can: (p: string) =>
   const [tasks, setTasks] = useState<LeadTaskT[]>([]);
   const [scope, setScope] = useState('?scope=mine');
   const [title, setTitle] = useState('');
-  const load = () => taskList(orgId, scope).then(r => setTasks(r.data)).catch(e => setError(e.message));
+  const load = () => taskList(orgId, scope).then(r => setTasks(r)).catch(e => setError(e.message));
   useEffect(() => { load(); }, [orgId, scope]);
   return (
     <div className="mt-4">
@@ -1876,7 +1899,7 @@ function WhatsAppView({ orgId, can, setError }: { orgId: number; can: (p: string
   const [form, setForm] = useState({ waba_id: '', phone_number_id: '', access_token: '' });
 
   const loadAccounts = () => waAccounts(orgId).then(setAccounts).catch(e => setError(e.message));
-  const loadConversations = () => waConversations(orgId).then(r => setConversations(r.data)).catch(e => setError(e.message));
+  const loadConversations = () => waConversations(orgId).then(r => setConversations(r)).catch(e => setError(e.message));
   useEffect(() => { loadAccounts(); loadConversations(); }, [orgId]);
   const input = 'w-full rounded border px-2 py-1.5 text-sm';
 
