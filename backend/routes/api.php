@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ContentTemplateController;
 use App\Http\Controllers\Api\V1\LeadAssignmentRuleController;
 use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Http\Controllers\Api\V1\LeadController;
+use App\Http\Controllers\Api\V1\LeadSetupController;
 use App\Http\Controllers\Api\V1\LeadFollowUpController;
 use App\Http\Controllers\Api\V1\AdminPlatformSettingsController;
 use App\Http\Controllers\Api\V1\LeadCampaignController;
@@ -107,6 +108,9 @@ Route::prefix('v1')->group(function () {
             Route::delete('/organizations/{organization}/templates/{template}', [ContentTemplateController::class, 'destroy']);
             Route::post('/organizations/{organization}/templates/seed-starters', [ContentTemplateController::class, 'seedStarters']);
             Route::post('/organizations/{organization}/social/accounts/{account}/subscribe-leads', [SocialAccountController::class, 'subscribeLeads']);
+            // Phase 9: Lead Setup wizard (plain-English status + test lead)
+            Route::get('/organizations/{organization}/lead-setup', [LeadSetupController::class, 'status']);
+            Route::post('/organizations/{organization}/lead-setup/test-lead', [LeadSetupController::class, 'testLead']);
             // Phase 4: lead generation
             Route::get('/organizations/{organization}/leads/my-summary', [LeadController::class, 'mySummary']);
             Route::get('/organizations/{organization}/leads', [LeadController::class, 'index']);

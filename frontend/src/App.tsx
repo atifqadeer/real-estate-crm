@@ -9,7 +9,7 @@ import {
   leadStages, leadStageCreate, leadSources, leadList, leadTotal, postTotal, leadGet, leadCreate, leadUpdate, leadDelete, leadAddNote,
   leadMySummary, leadBackfill, leadForms, leadFormCreate, leadFormUpdate, leadFormDelete,
   followUpList, followUpCreate, followUpComplete, leadRules, leadRuleCreate, leadRuleDelete,
-  leadImportUpload, socialSubscribeLeads,
+  leadImportUpload, socialSubscribeLeads, leadSetupStatus, leadSetupTestLead,
   leadCampaignPresets, leadCampaignList, leadCampaignCreate, leadCampaignUpdate, leadCampaignDelete, leadCampaignRegenWebhook,
   platformSettings, platformSettingsSave,
   pipelineBoard, leadMove, savedFilters, savedFilterCreate, savedFilterDelete,
@@ -28,14 +28,16 @@ import {
   type PipelineColumn, type SavedFilter, type LeadTaskT, type AppNotification,
   type WhatsAppAccountT, type WhatsAppTemplateT, type WhatsAppConversationT,
   type CampaignT, type CampaignMetrics, type LeadCampaignT, type LeadCampaignPresets, type PlatformSettingsData,
+  type LeadSetupStatus,
 } from './api';
 
 // Shell rule (prompt): only modules that exist are shown — no fake buttons.
-type View = 'dashboard' | 'clients' | 'social' | 'content' | 'leads' | 'lead-campaigns' | 'whatsapp' | 'campaigns' | 'analytics' | 'billing' | 'members' | 'settings' | 'platform-settings' | 'audit';
+type View = 'dashboard' | 'clients' | 'social' | 'content' | 'leads' | 'lead-setup' | 'lead-campaigns' | 'whatsapp' | 'campaigns' | 'analytics' | 'billing' | 'members' | 'settings' | 'platform-settings' | 'audit';
 
 const NAV: { id: View; label: string; permission: string; agencyOnly?: boolean; section: string }[] = [
   { id: 'dashboard', label: 'Dashboard', permission: 'dashboard.view', section: 'Overview' },
   { id: 'leads', label: 'Leads', permission: 'leads.view', section: 'Leads & Sales' },
+  { id: 'lead-setup', label: 'Lead Setup', permission: 'leads.view', section: 'Leads & Sales' },
   { id: 'lead-campaigns', label: 'Lead Campaigns', permission: 'leads.view', section: 'Leads & Sales' },
   { id: 'whatsapp', label: 'WhatsApp Inbox', permission: 'whatsapp.view', section: 'Leads & Sales' },
   { id: 'social', label: 'Connected Accounts', permission: 'social.view', section: 'Marketing' },
@@ -136,6 +138,7 @@ export default function App() {
           canConnect={can('social.connect')} canTest={can('social.test')} canDisconnect={can('social.disconnect')} setError={setError} />}
         {membership && view === 'content' && <ContentView orgId={membership.organization_id} can={can} setError={setError} />}
         {membership && view === 'leads' && <LeadsView orgId={membership.organization_id} can={can} setError={setError} go={setView} />}
+        {membership && view === 'lead-setup' && <LeadSetupView orgId={membership.organization_id} can={can} setError={setError} go={setView} />}
         {membership && view === 'lead-campaigns' && <LeadCampaignsView orgId={membership.organization_id} can={can} setError={setError} />}
         {membership && view === 'whatsapp' && <WhatsAppView orgId={membership.organization_id} can={can} setError={setError} />}
         {membership && view === 'campaigns' && <CampaignsView orgId={membership.organization_id} can={can} setError={setError} />}
@@ -886,6 +889,148 @@ function TemplatesTab({ orgId, can, setError, onApply }: {
 }
 
 // ---------------- Phase 4: Lead Generation ----------------
+
+function CopyBox({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-2">
+      <div className="text-xs font-medium text-slate-500">{label}</div>
+      <div className="mt-1 flex gap-2">
+        <input readOnly value={value} className="w-full rounded border bg-slate-50 px-2 py-1.5 font-mono text-xs" onFocus={e => e.target.select()} />
+        <button className="shrink-0 rounded bg-slate-700 px-3 py-1.5 text-xs text-white"
+          onClick={async () => { try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard unavailable */ } }}>
+          {copied ? 'Copied ✓' : 'Copy'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SetupStep({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
+  return (
+    <div className="mt-4 rounded-lg border bg-white p-4">
+      <div className="flex items-center gap-3">
+        <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold text-white ${done ? 'bg-emerald-600' : 'bg-slate-400'}`}>{done ? '✓' : n}</span>
+        <h3 className="font-semibold">{title}</h3>
+        {done && <span className="text-sm text-emerald-700">Done</span>}
+      </div>
+      <div className="mt-3 pl-11 text-sm text-slate-600">{children}</div>
+    </div>
+  );
+}
+
+// Phase 9: one page that walks anyone through turning lead grabbing on.
+function LeadSetupView({ orgId, can, setError, go }: { orgId: number; can: (p: string) => boolean; setError: (s: string) => void; go: (v: View) => void }) {
+  const [s, setS] = useState<LeadSetupStatus | null>(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const load = () => { leadSetupStatus(orgId).then(setS).catch((e: any) => setError(e.message)); };
+  useEffect(load, [orgId]);
+
+  if (!s) return <div><h2 className="text-2xl font-bold">Lead Setup</h2><p className="mt-3 text-sm text-slate-400">Checking your setup…</p></div>;
+
+  const allSubscribed = s.pages.length > 0 && s.pages.every(p => p.leads_subscribed);
+  const ready = s.meta_configured && allSubscribed && s.app_url_public;
+
+  const connect = async () => {
+    try {
+      const r = await socialConnect(orgId, 'facebook');
+      window.location.href = r.url; // off to Meta's official login
+    } catch (e: any) { setError(e.message); }
+  };
+  const subscribe = async (accountId: number) => {
+    setBusy('sub' + accountId);
+    try { await socialSubscribeLeads(orgId, accountId); load(); }
+    catch (e: any) { setError(e.message); }
+    setBusy('');
+  };
+  const testLead = async () => {
+    setBusy('test');
+    try { const r = await leadSetupTestLead(orgId); setMsg(r.message); }
+    catch (e: any) { setError(e.message); }
+    setBusy('');
+  };
+
+  return (
+    <div className="max-w-3xl">
+      <h2 className="text-2xl font-bold">Lead Setup</h2>
+      <p className="text-sm text-slate-500">Four short steps and this CRM starts grabbing your Facebook Lead Ads leads by itself. This page checks each step for you — just do whatever is not ticked yet.</p>
+
+      <div className={`mt-4 rounded-lg p-4 text-sm ${ready ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>
+        {ready
+          ? <>✅ <b>Lead grabbing is ON.</b> {s.meta_lead_count} Meta lead(s) received so far{s.last_lead_at ? `, most recent ${new Date(s.last_lead_at).toLocaleString()}` : ''}.</>
+          : <>⏳ <b>Lead grabbing is not fully on yet.</b> Work through the steps below — each one takes a couple of minutes.</>}
+      </div>
+
+      <SetupStep n={1} title="Add your Meta app keys (one time only)" done={s.meta_configured}>
+        {s.meta_configured
+          ? <p>Your Meta app keys are saved. Nothing to do here.</p>
+          : <>
+            <p>The CRM needs keys from a free Meta developer app. In plain steps:</p>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>Go to <b>developers.facebook.com</b> and create an app (type: Business).</li>
+              <li>In the app, add the <b>Facebook Login</b> and <b>Webhooks</b> products.</li>
+              <li>Copy the three values below into the app's settings — the Redirect URI into Facebook Login settings, and the Webhook URL + Verify Token into the Webhooks settings.</li>
+              <li>Then paste the app's <b>App ID</b> and <b>App Secret</b> into this CRM{s.can_manage_platform ? <> on the <button className="underline" onClick={() => go('platform-settings')}>Platform Settings</button> page</> : <> — ask your agency admin to do this on the Platform Settings page</>}.</li>
+            </ol>
+            <CopyBox label="OAuth Redirect URI — paste into Meta (Facebook Login → Valid OAuth Redirect URIs)" value={s.redirect_uri} />
+            <CopyBox label="Webhook Callback URL — paste into Meta (Webhooks → Page → Callback URL)" value={s.webhook_url} />
+            {s.can_manage_platform && s.webhook_verify_token
+              ? <CopyBox label="Webhook Verify Token — the CRM invented this for you; paste the same value into Meta (Webhooks → Verify Token)" value={s.webhook_verify_token} />
+              : <p className="mt-2 text-xs text-slate-500">The Webhook Verify Token is created by this CRM and shown to agency admins. If you are setting up the Meta app yourself, ask your agency admin for it.</p>}
+          </>}
+      </SetupStep>
+
+      <SetupStep n={2} title="Connect your Facebook Page" done={allSubscribed}>
+        {!s.meta_configured && <p className="mb-2 text-amber-700">Finish Step 1 first — the Connect button needs the app keys.</p>}
+        <p>Connect the Page that runs your Lead Ads. <b>Leads are switched on automatically</b> for every Page you connect — there is nothing else to press.</p>
+        {can('social.connect') && (
+          <button className="mt-3 rounded bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50" disabled={!s.meta_configured} onClick={connect}>
+            Connect with Facebook
+          </button>
+        )}
+        {s.pages.length > 0 && (
+          <div className="mt-3 space-y-2">
+            {s.pages.map(p => (
+              <div key={p.id} className="flex items-center justify-between rounded border bg-slate-50 px-3 py-2">
+                <span><b>{p.display_name}</b> <span className="text-xs text-slate-500">({p.status})</span></span>
+                {p.leads_subscribed
+                  ? <span className="text-sm font-medium text-emerald-700">Leads: ON ✓</span>
+                  : <button className="rounded bg-emerald-600 px-3 py-1.5 text-xs text-white disabled:opacity-50" disabled={busy === 'sub' + p.id} onClick={() => subscribe(p.id)}>
+                      {busy === 'sub' + p.id ? 'Turning on…' : 'Turn on leads'}
+                    </button>}
+              </div>
+            ))}
+          </div>
+        )}
+        {s.pages.length === 0 && <p className="mt-2 text-xs text-slate-500">No Page connected yet in this workspace.</p>}
+      </SetupStep>
+
+      <SetupStep n={3} title="Make sure Meta can reach this CRM" done={s.app_url_public}>
+        {s.app_url_public
+          ? <p>Your CRM is on a public web address (<span className="font-mono text-xs">{s.app_url}</span>), so Meta can deliver leads to it. Nothing to do here.</p>
+          : <>
+            <p>Right now this CRM is running at <span className="font-mono text-xs">{s.app_url}</span> — an address only on this computer. Facebook cannot send leads to an address it cannot reach, so leads will not arrive while the CRM runs here.</p>
+            <p className="mt-2">To receive real leads, run the CRM on a public server (a VPS or hosting with its own web address), or ask your developer to give this computer a public address with a tunnel. Everything else on this page can be set up now and will start working the moment the address is public.</p>
+          </>}
+      </SetupStep>
+
+      <SetupStep n={4} title="Test it" done={s.meta_lead_count > 0}>
+        <p>Send a test lead through the same pipeline real leads use. If it appears in your Leads list, the CRM side is working end to end.</p>
+        <div className="mt-3 flex items-center gap-3">
+          {can('leads.create') && (
+            <button className="rounded bg-slate-800 px-4 py-2 text-sm text-white disabled:opacity-50" disabled={busy === 'test'} onClick={testLead}>
+              {busy === 'test' ? 'Sending…' : 'Send a test lead'}
+            </button>
+          )}
+          <button className="text-sm underline" onClick={() => go('leads')}>Go to Leads</button>
+        </div>
+        {msg && <p className="mt-2 font-medium text-emerald-700">{msg}</p>}
+        <p className="mt-3 text-xs text-slate-500">For a real Facebook test: in your Meta app, use Meta's <b>Lead Ads Testing Tool</b> to send a test lead to your Page — it should land in Leads within a minute. Note: while your Meta app is in Development mode, only test leads and leads from people with a role in the app come through; switch the app to Live (Meta asks for Business Verification) to receive leads from the public.</p>
+      </SetupStep>
+    </div>
+  );
+}
 
 function LeadCampaignsView({ orgId, can, setError }: { orgId: number; can: (p: string) => boolean; setError: (s: string) => void }) {
   const [campaigns, setCampaigns] = useState<LeadCampaignT[]>([]);

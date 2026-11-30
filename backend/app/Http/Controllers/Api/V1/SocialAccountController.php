@@ -152,6 +152,10 @@ class SocialAccountController extends Controller
         } catch (MetaApiException $e) {
             return response()->json(['error' => ['code' => 'subscribe_failed', 'message' => $e->getMessage()]], 502);
         }
+        \App\Models\SocialWebhookSubscription::updateOrCreate(
+            ['social_account_id' => $account->id, 'object_type' => 'page'],
+            ['fields' => ['leadgen'], 'status' => 'active']
+        );
         \App\Models\SocialAccountLog::create([
             'organization_id' => $organization->id, 'social_account_id' => $account->id,
             'user_id' => $request->user()->id, 'event' => 'leads_subscribed',

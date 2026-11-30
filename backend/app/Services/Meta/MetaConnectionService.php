@@ -6,6 +6,7 @@ use App\Models\SocialAccount;
 use App\Models\SocialAccountLog;
 use App\Models\SocialOauthIdentity;
 use App\Models\SocialPlatform;
+use App\Models\SocialWebhookSubscription;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Support\Facades\Cache;
@@ -96,6 +97,11 @@ class MetaConnectionService
             ], $actor);
             if ($pageToken) {
                 $this->storeToken($fbAccount, $pageToken, $granted, null);
+                // Phase 9: turn lead grabbing ON as part of connecting —
+                // the separate "Subscribe to leads" click confused everyone.
+                // Best-effort: a failure is logged and can be repaired from
+                // the Lead Setup page; it never fails the connection.
+                $this->subscribePageToLeads($organization, $fbAccount, (string) $page['id'], $pageToken, $actor);
             }
             $this->syncPermissions($fbAccount, $granted, $declined);
             $this->markStatus($fbAccount, $declined);
@@ -128,6 +134,25 @@ class MetaConnectionService
             }
         }
         return count($pages);
+    }
+
+    /** Install the app on a freshly connected Page for leadgen events. */
+    private function subscribePageToLeads(Organization $organization, SocialAccount $account, string $pageId, string $pageToken, ?User $actor): void
+    {
+        try {
+            $this->graph->subscribePageToLeadgen($pageId, $pageToken);
+            SocialWebhookSubscription::updateOrCreate(
+                ['social_account_id' => $account->id, 'object_type' => 'page'],
+                ['fields' => ['leadgen'], 'status' => 'active']
+            );
+            $this->log($organization, $account, $actor, 'leads_subscribed', 'App installed on Page for leadgen webhook events (automatic, on connect).');
+        } catch (MetaApiException $e) {
+            SocialWebhookSubscription::updateOrCreate(
+                ['social_account_id' => $account->id, 'object_type' => 'page'],
+                ['fields' => ['leadgen'], 'status' => 'error']
+            );
+            $this->log($organization, $account, $actor, 'leads_subscribe_failed', 'Automatic leadgen subscription failed: ' . $e->getMessage(), ['graph_code' => $e->graphCode]);
+        }
     }
 
     /** Test one account: validate its stored token and read its node. */

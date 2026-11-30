@@ -196,6 +196,18 @@ export const leadRuleCreate = (orgId: number, payload: any) => api<any>(`/organi
 export const leadRuleDelete = (orgId: number, id: number) => api<any>(`/organizations/${orgId}/lead-rules/${id}`, orgId, { method: 'DELETE' });
 export const socialSubscribeLeads = (orgId: number, accountId: number) =>
   api<any>(`/organizations/${orgId}/social/accounts/${accountId}/subscribe-leads`, orgId, { method: 'POST' });
+// --- Phase 9: Lead Setup wizard (plain-English status + test lead) ---
+export interface LeadSetupStatus {
+  meta_configured: boolean; can_manage_platform: boolean;
+  redirect_uri: string; webhook_url: string;
+  webhook_verify_token: string | null; webhook_verify_token_set: boolean;
+  app_url: string; app_url_public: boolean;
+  pages: { id: number; display_name: string; status: string; leads_subscribed: boolean }[];
+  meta_lead_count: number; last_lead_at: string | null;
+}
+export const leadSetupStatus = (orgId: number) => api<LeadSetupStatus>(`/organizations/${orgId}/lead-setup`, orgId);
+export const leadSetupTestLead = (orgId: number) =>
+  api<{ message: string; lead_id: number | null }>(`/organizations/${orgId}/lead-setup/test-lead`, orgId, { method: 'POST' });
 // --- Platform settings (agency staff): Meta/LinkedIn/AI credentials stored in the DB ---
 export interface PlatformSettingField {
   key: string; label: string; secret: boolean; help: string;
